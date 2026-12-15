@@ -1,0 +1,8 @@
+{
+  "name": "Remix NirnayaAI - Turn Data Into Decisions",
+  "description": "AI-powered business decision-support platform designed specifically for small e-commerce sellers and retailers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

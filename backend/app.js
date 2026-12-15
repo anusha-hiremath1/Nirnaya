@@ -1,0 +1,99 @@
+import express from 'express';
+import cors from 'cors';
+import { ensureDBConnected, getDBStatus } from './config/db.js';
+import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import authRoutes from './routes/authRoutes.js';
+import productRoutes from './routes/productRoutes.js';
+import orderRoutes from './routes/orderRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import predictionRoutes from './routes/predictionRoutes.js';
+import copilotRoutes from './routes/copilotRoutes.js';
+import actionRoutes from './routes/actionRoutes.js';
+import uploadRoutes from './routes/uploadRoutes.js';
+
+export const configureApiApp = (app) => {
+  app.set('trust proxy', 1);
+
+  const envOrigins = [
+    process.env.CORS_ORIGINS,
+    process.env.FRONTEND_URL,
+    process.env.APP_URL,
+  ]
+    .filter(Boolean)
+    .join(',')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter((o) => o && o !== 'MY_APP_URL');
+
+  const isProduction = process.env.NODE_ENV === 'production';
+  const defaultLocalOrigins = isProduction
+    ? []
+    : ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173'];
+
+  const allowedOrigins = new Set([...defaultLocalOrigins, ...envOrigins]);
+  const hasExplicitOrigins = envOrigins.length > 0;
+
+  app.use(
+    cors({
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true);
+        const normalizedOrigin = origin.replace(/\/+$/, '');
+        if (allowedOrigins.has(normalizedOrigin)) {
+          return cb(null, true);
+        }
+        try {
+          const hostname = new URL(normalizedOrigin).hostname;
+          if (hostname.endsWith('.run.app')) {
+            return cb(null, true);
+          }
+          if (!hasExplicitOrigins && hostname.endsWith('.vercel.app')) {
+            return cb(null, true);
+          }
+          if (!isProduction && (hostname === 'localhost' || hostname === '127.0.0.1')) {
+            return cb(null, true);
+          }
+        } catch {
+          return cb(new Error('Invalid request origin.'));
+        }
+        return cb(new Error(`Origin ${normalizedOrigin} not allowed by CORS`));
+      },
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true }));
+
+  app.get('/api/health', async (req, res) => {
+    const forceRetry = req.query.retry === '1';
+    await ensureDBConnected({ force: forceRetry });
+    const dbStatus = getDBStatus();
+    const geminiConfigured = Boolean(
+      process.env.GEMINI_API_KEY &&
+        process.env.GEMINI_API_KEY.trim() !== '' &&
+        process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+    );
+    res.json({
+      status: 'ok',
+      dbConnected: dbStatus.connected,
+      dbConfigured: dbStatus.configured,
+      dbError: dbStatus.lastError,
+      geminiConfigured,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/products', productRoutes);
+  app.use('/api/orders', orderRoutes);
+  app.use('/api/dashboard', dashboardRoutes);
+  app.use('/api/predictions', predictionRoutes);
+  app.use('/api/copilot', copilotRoutes);
+  app.use('/api/actions', actionRoutes);
+  app.use('/api/upload', uploadRoutes);
+
+  app.use(notFound);
+  app.use(errorHandler);
+
+  return app;
+};

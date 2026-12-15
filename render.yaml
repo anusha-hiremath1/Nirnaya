@@ -22,3 +22,19 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+
+  - type: web
+    name: nirnaya-ai-frontend
+    runtime: static
+    buildCommand: npm install --legacy-peer-deps && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: nirnaya-ai-api
+          property: host
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

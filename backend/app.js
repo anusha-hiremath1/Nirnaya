@@ -14,24 +14,29 @@ import uploadRoutes from './routes/uploadRoutes.js';
 export const configureApiApp = (app) => {
   app.set('trust proxy', 1);
 
-  const envOrigins = [
-    process.env.CORS_ORIGINS,
-    process.env.FRONTEND_URL,
-    process.env.APP_URL,
-  ]
+  const explicitFrontendOrigins = [process.env.CORS_ORIGINS, process.env.FRONTEND_URL]
     .filter(Boolean)
     .join(',')
     .split(',')
     .map((o) => o.trim().replace(/\/+$/, ''))
-    .filter((o) => o && o !== 'MY_APP_URL');
+    .filter(Boolean)
+    .map((o) => (/^https?:\/\//i.test(o) ? o : `https://${o}`));
+
+  const appUrlOrigins = (process.env.APP_URL || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter((o) => o && o !== 'MY_APP_URL')
+    .map((o) => (/^https?:\/\//i.test(o) ? o : `https://${o}`));
 
   const isProduction = process.env.NODE_ENV === 'production';
   const defaultLocalOrigins = isProduction
     ? []
     : ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173'];
 
-  const allowedOrigins = new Set([...defaultLocalOrigins, ...envOrigins]);
-  const hasExplicitOrigins = envOrigins.length > 0;
+  const allowedOrigins = new Set([...defaultLocalOrigins, ...explicitFrontendOrigins, ...appUrlOrigins]);
+  const hasExplicitProductionCors = explicitFrontendOrigins.some(
+    (o) => !/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(o)
+  );
 
   app.use(
     cors({
@@ -46,16 +51,20 @@ export const configureApiApp = (app) => {
           if (hostname.endsWith('.run.app')) {
             return cb(null, true);
           }
-          if (!hasExplicitOrigins && hostname.endsWith('.vercel.app')) {
+          if (!hasExplicitProductionCors && hostname.endsWith('.onrender.com')) {
             return cb(null, true);
           }
           if (!isProduction && (hostname === 'localhost' || hostname === '127.0.0.1')) {
             return cb(null, true);
           }
         } catch {
-          return cb(new Error('Invalid request origin.'));
+          const err = new Error('Invalid request origin.');
+          err.statusCode = 403;
+          return cb(err);
         }
-        return cb(new Error(`Origin ${normalizedOrigin} not allowed by CORS`));
+        const err = new Error(`Origin ${normalizedOrigin} not allowed by CORS`);
+        err.statusCode = 403;
+        return cb(err);
       },
       credentials: true,
     })

@@ -22,19 +22,24 @@ export const resolveApiBaseUrl = (
   const raw = (envBaseUrl || '').trim().replace(/\/+$/, '');
   if (!raw) return '';
 
-  const normalized = raw.replace(/\/api$/i, '');
-  if (!normalized) return '';
-  if (!loc) return normalized;
-
   const isLocalHost = (host: string) =>
     host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1';
+
+  let normalized = raw.replace(/\/api$/i, '');
+  if (!normalized) return '';
+  if (!/^https?:\/\//i.test(normalized) && !normalized.startsWith('/')) {
+    const bareHost = normalized.split('/')[0].split(':')[0];
+    const scheme = isLocalHost(bareHost) ? 'http://' : 'https://';
+    normalized = `${scheme}${normalized}`;
+  }
+  if (!loc) return normalized;
 
   try {
     const parsed = new URL(normalized, loc.origin);
     const targetIsLocal = isLocalHost(parsed.hostname);
     const pageIsLocal = isLocalHost(loc.hostname);
 
-    // When running in a hosted preview/production origin (e.g. *.run.app),
+    // When running in a hosted preview/production origin (e.g. *.run.app or *.onrender.com),
     // a localhost VITE_API_BASE_URL cannot reach the backend from the user's browser;
     // use same-origin relative /api requests instead.
     if (targetIsLocal && !pageIsLocal) {

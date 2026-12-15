@@ -34,12 +34,11 @@ NirnayaAI is a full-stack e-commerce decision-support platform built for Indian 
 │   ├── components/                   # AuthModal, LogoutModal, Sidebar, TopHeader, ToastContainer, WelcomeModal
 │   ├── context/AppContext.tsx        # Centralized API-backed application state
 │   ├── pages/                        # 16 analytics, orders, stock, forecasting, simulation & copilot views
-│   ├── services/api.ts               # Environment-aware Axios API layer (preview, local, Vercel+Render)
+│   ├── services/api.ts               # Environment-aware Axios API layer (preview, local, Render)
 │   ├── translations/index.ts         # English, Hindi, and Kannada translations
 │   └── types/index.ts                # Shared TypeScript interfaces
 ├── server.ts                         # Unified dev/prod full-stack server (port 3000)
-├── vercel.json                       # Vercel frontend SPA & build configuration
-├── render.yaml                       # Render backend web service Blueprint
+├── render.yaml                       # Render 2-service Blueprint (nirnaya-ai-api + nirnaya-ai-frontend)
 ├── .env.example
 ├── .gitignore
 └── package.json
@@ -49,18 +48,19 @@ NirnayaAI is a full-stack e-commerce decision-support platform built for Indian 
 
 ## Environment Variables
 
-Never commit `.env` files or secrets to Git. Use `.env` locally and host environment dashboards in production.
+Never commit `.env` files or secrets to Git. Use `.env` locally and Render environment variables in production.
 
 ### Root `.env` (Unified Local Server / Frontend Build)
 | Variable | Required | Description |
 | :--- | :--- | :--- |
 | `MONGODB_URI` | Yes | MongoDB Atlas `mongodb+srv://...` connection string |
-| `JWT_SECRET` | Yes (prod) | Strong random secret (min 32+ chars) for signing JWTs |
-| `GEMINI_API_KEY` | Optional | Google Gemini API key (fallback insights work even if quota/key is unavailable) |
+| `JWT_SECRET` | Yes (prod) | Strong random secret (auto-generated in `render.yaml`) |
+| `GEMINI_API_KEY` | Optional | Google Gemini API key (database fallback answers work if unavailable) |
 | `PORT` | Optional | Server port (`3000` for unified server) |
-| `APP_URL` | Optional | Deployed frontend URL |
-| `CORS_ORIGINS` | Prod (split) | Comma-separated allowed frontend origins |
-| `VITE_API_BASE_URL` | Prod (split) | Leave empty `""` for unified port `3000`; set to Render backend URL (`https://<service>.onrender.com`) on Vercel |
+| `APP_URL` | Optional | Hosted frontend URL |
+| `CORS_ORIGINS` | Prod (split) | Comma-separated allowed frontend origins (e.g. Render Static Site URL) |
+| `FRONTEND_URL` | Prod (split) | Primary deployed frontend URL |
+| `VITE_API_BASE_URL` | Prod (split) | Leave empty `""` for unified port `3000`; auto-wired to `nirnaya-ai-api` on Render |
 
 ---
 
@@ -68,7 +68,7 @@ Never commit `.env` files or secrets to Git. Use `.env` locally and host environ
 
 ### 1. Install Dependencies
 ```bash
-npm install
+npm install --legacy-peer-deps
 # Optional if running standalone backend from ./backend:
 cd backend && npm install && cd ..
 ```
@@ -101,44 +101,39 @@ npx vite --port 5173
 
 ---
 
-## Production Deployment (GitHub + MongoDB Atlas + Render + Vercel)
+## Production Deployment (GitHub + MongoDB Atlas + Render)
 
-### 1. MongoDB Atlas
+NirnayaAI deploys completely on **Render** using the two-service Blueprint in `render.yaml`:
+1. **`nirnaya-ai-api`** (`type: web`, `runtime: node`, `rootDir: backend`, `buildCommand: npm install`, `startCommand: npm start`, `healthCheckPath: /api/health`)
+2. **`nirnaya-ai-frontend`** (`type: web`, `runtime: static`, `buildCommand: npm install --legacy-peer-deps && npm run build`, `staticPublishPath: dist`, SPA rewrite `/* -> /index.html`)
+
+### Step 1: MongoDB Atlas
 1. Create a cluster on [MongoDB Atlas](https://www.mongodb.com/cloud/atlas).
-2. Create a database user with Read/Write access.
-3. Under **Network Access**, allow `0.0.0.0/0` (required for Render dynamic egress IPs).
+2. Under **Database Access**, create a user with Read/Write permissions.
+3. Under **Network Access**, allow `0.0.0.0/0` (required for Render outbound IPs).
 4. Copy your `mongodb+srv://...` connection string.
 
-### 2. Push to GitHub
+### Step 2: Push to GitHub
 ```bash
 git init
 git add .
 git status   # Confirm .env is NOT listed
-git commit -m "Production-ready NirnayaAI full-stack app"
+git commit -m "Configure Render two-service deployment for NirnayaAI"
 git branch -M main
-git remote add origin https://github.com/<your-username>/nirnaya-ai.git
+git remote add origin https://github.com/<your-username>/<your-repo>.git
 git push -u origin main
 ```
 
-### 3. Deploy Backend on Render
-1. In Render, click **New +** → **Blueprint** (auto-detects `render.yaml`) or **Web Service** targeting `rootDir: backend`.
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start`
-   - **Health Check Path**: `/api/health`
-2. Add Environment Variables in Render:
-   - `NODE_ENV=production`
-   - `MONGODB_URI=<your-atlas-connection-string>`
-   - `GEMINI_API_KEY=<your-gemini-api-key>`
-   - `JWT_SECRET=<auto-generated or 64-char random secret>`
-   - `CORS_ORIGINS=https://<your-vercel-app>.vercel.app`
-   - `FRONTEND_URL=https://<your-vercel-app>.vercel.app`
-3. Deploy and verify `https://<your-render-service>.onrender.com/api/health` returns `"dbConnected": true`.
-
-### 4. Deploy Frontend on Vercel
-1. Import your GitHub repository in Vercel (`vercel.json` automatically sets Vite build, `dist/` output, and SPA rewrites).
-2. Set the Vercel Environment Variable:
-   - `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
-3. Deploy and visit your Vercel URL. Update `CORS_ORIGINS` / `FRONTEND_URL` on Render if your final Vercel domain differs.
+### Step 3: Deploy Blueprint on Render
+1. Log in to [Render](https://dashboard.render.com) → **New +** → **Blueprint**.
+2. Connect your GitHub repository (`main` branch). Render automatically detects `render.yaml` and creates both `nirnaya-ai-api` and `nirnaya-ai-frontend` from the same repository.
+3. Enter the prompted environment variables for **`nirnaya-ai-api`**:
+   - `MONGODB_URI`: your MongoDB Atlas `mongodb+srv://...` string
+   - `GEMINI_API_KEY`: your Google Gemini API key
+   - `CORS_ORIGINS`: your Render frontend URL (e.g. `https://nirnaya-ai-frontend.onrender.com`)
+   - `FRONTEND_URL`: your Render frontend URL (e.g. `https://nirnaya-ai-frontend.onrender.com`)
+   *(Note: `NODE_ENV=production`, `PORT=10000`, and `JWT_SECRET` are auto-configured by `render.yaml`, and `VITE_API_BASE_URL` on `nirnaya-ai-frontend` is auto-wired from `nirnaya-ai-api`.)*
+4. Click **Apply / Deploy** and verify `https://<your-api>.onrender.com/api/health` returns `"dbConnected": true`.
 
 ---
 

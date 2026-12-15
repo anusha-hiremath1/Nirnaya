@@ -1,4 +1,4 @@
-# NirnayaAI — Turn Data Into Decisions
+# Nirnaya — Turn Data Into Decisions
 
 NirnayaAI is a full-stack e-commerce decision-support platform built for Indian online sellers operating across **Amazon, Flipkart, Meesho, and Direct/WhatsApp**. It combines live **MongoDB Atlas** aggregation analytics, statistical time-series **Sales & Demand Forecasting**, empirical **COD/RTO Risk Scoring**, atomic **Order & Inventory Management**, interactive **What-If Margin Simulation**, and a server-side **Gemini AI Decision Copilot** grounded in real store metrics.
 
